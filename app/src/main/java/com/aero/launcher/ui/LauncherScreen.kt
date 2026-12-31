@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -83,6 +84,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.aero.launcher.AppSearch
+import com.aero.launcher.AeroLocaleManager
 import com.aero.launcher.LauncherViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -158,6 +160,8 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
 
     var appQuery by remember { mutableStateOf("") }
     var showAllApps by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showQuickPanel by remember { mutableStateOf(false) }
 
     LaunchedEffect(homeSignal) {
         if (homeSignal > 0) controller.close()
@@ -179,9 +183,13 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
     }
 
     val drawerVisible by remember { derivedStateOf { controller.progress > 0.002f } }
-    BackHandler(enabled = drawerVisible || appQuery.isNotEmpty()) {
-        if (appQuery.isNotEmpty()) appQuery = ""
-        else controller.close()
+    BackHandler(enabled = showSettings || showQuickPanel || drawerVisible || appQuery.isNotEmpty()) {
+        when {
+            showSettings -> showSettings = false
+            showQuickPanel -> showQuickPanel = false
+            appQuery.isNotEmpty() -> appQuery = ""
+            else -> controller.close()
+        }
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -225,6 +233,7 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
                     style = MaterialTheme.typography.labelSmall.copy(color = Color.White)
                 )
             }
+
             Spacer(Modifier.height(20.dp))
 
             if (homeApps.isEmpty()) {
@@ -317,7 +326,19 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StartMenuButton(onClick = { controller.open() })
-                dockApps.forEach { app ->
+                if (wideLayout) {
+                    TaskbarToolButton(
+                        label = stringResource(com.aero.launcher.R.string.search_apps),
+                        glyph = "⌕",
+                        onClick = {
+                            appQuery = ""
+                            showAllApps = true
+                            controller.open()
+                        }
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+                dockApps.take(if (wideLayout) 4 else 2).forEach { app ->
                     BubbleIcon(
                         app = app,
                         size = 48.dp,
@@ -327,7 +348,32 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
                         onIconError = viewModel::reportIconError
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                TaskbarToolButton(
+                    label = stringResource(com.aero.launcher.R.string.quick_settings),
+                    glyph = "•••",
+                    onClick = { showQuickPanel = true }
+                )
+                TaskbarClock()
             }
+        }
+
+        if (showQuickPanel) {
+            QuickSettingsPanel(
+                onDismiss = { showQuickPanel = false },
+                onInternet = {
+                    showQuickPanel = false
+                    openSystemPanel(context, viewModel, internet = true)
+                },
+                onDisplay = {
+                    showQuickPanel = false
+                    openSystemPanel(context, viewModel, internet = false)
+                },
+                onSettings = {
+                    showQuickPanel = false
+                    showSettings = true
+                }
+            )
         }
 
         if (drawerVisible) {
@@ -370,19 +416,33 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
             val drawerDragState = rememberDraggableState { delta -> controller.dragBy(-delta / heightPx) }
 
             Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = if (wideLayout) Alignment.Center else Alignment.BottomCenter
+            ) {
+                Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth(if (wideLayout) 0.78f else 1f)
+                    .widthIn(max = 720.dp)
+                    .fillMaxHeight(if (wideLayout) 0.86f else 1f)
                     .graphicsLayer {
                         val p = controller.progress
                         translationY = (1f - p).coerceAtLeast(0f) * size.height
                         scaleY = if (p > 1f) 1f + (p - 1f) * 0.5f else 1f
-                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        transformOrigin = if (wideLayout) {
+                            TransformOrigin.Center
+                        } else {
+                            TransformOrigin(0.5f, 1f)
+                        }
                     }
                     .glassPanel(
-                        shape = RoundedCornerShape(
-                            topStart = AeroTheme.shapes.startMenu,
-                            topEnd = AeroTheme.shapes.startMenu
-                        ),
+                        shape = if (wideLayout) {
+                            RoundedCornerShape(AeroTheme.shapes.startMenu)
+                        } else {
+                            RoundedCornerShape(
+                                topStart = AeroTheme.shapes.startMenu,
+                                topEnd = AeroTheme.shapes.startMenu
+                            )
+                        },
                         alpha = AeroTheme.materials.acrylicAlpha,
                         elevation = 0.dp
                     )
@@ -534,11 +594,25 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
                                 viewModel.setBackgroundAnimationEnabled(!state.backgroundAnimationEnabled)
                         }
                         SystemPanelButton(stringResource(com.aero.launcher.R.string.settings)) {
-                                openSystemSettings(context, viewModel)
+                            controller.close()
+                            showSettings = true
                         }
                     }
+
+                }
                 }
             }
+        }
+        if (showSettings) {
+            SettingsWindow(
+                onDismiss = { showSettings = false },
+                motionEnabled = state.backgroundAnimationEnabled,
+                onMotionChanged = viewModel::setBackgroundAnimationEnabled,
+                onOpenSystemPanel = { internet ->
+                    openSystemPanel(context, viewModel, internet)
+                },
+                onOpenSystemSettings = { openSystemSettings(context, viewModel) }
+            )
         }
     }
 }
@@ -568,6 +642,51 @@ private fun StartMenuButton(onClick: () -> Unit) {
                 StartTile()
             }
         }
+    }
+}
+
+@Composable
+private fun TaskbarToolButton(label: String, glyph: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = glyph,
+            style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+        )
+    }
+}
+
+@Composable
+private fun TaskbarClock() {
+    val context = LocalContext.current
+    val now by produceState(initialValue = LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+        }
+    }
+    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+    Column(
+        modifier = Modifier.padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.End
+    ) {
+        Text(
+            text = now.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault())),
+            style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF002433))
+        )
+        Text(
+            text = now.format(DateTimeFormatter.ofPattern("d/M/yy", Locale.getDefault())),
+            style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF002433))
+        )
     }
 }
 
@@ -699,6 +818,328 @@ private fun openSystemSettings(context: android.content.Context, viewModel: Laun
         viewModel.reportSystemActionError()
     } catch (error: SecurityException) {
         viewModel.reportSystemActionError()
+    }
+}
+
+private enum class SettingsSection {
+    Personalization,
+    System,
+    Language
+}
+
+@Composable
+private fun SettingsWindow(
+    onDismiss: () -> Unit,
+    motionEnabled: Boolean,
+    onMotionChanged: (Boolean) -> Unit,
+    onOpenSystemPanel: (Boolean) -> Unit,
+    onOpenSystemSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    var section by remember { mutableStateOf(SettingsSection.Personalization) }
+    val languageTag = AeroLocaleManager.currentLanguageTag(context)
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wideLayout = maxWidth >= 600.dp
+        val panelModifier = if (wideLayout) {
+            Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 920.dp)
+                .heightIn(max = 700.dp)
+        } else {
+            Modifier
+                .fillMaxSize()
+                .padding(8.dp)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.28f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = panelModifier
+                    .glassPanel(
+                        shape = RoundedCornerShape(AeroTheme.shapes.window),
+                        alpha = 0.92f,
+                        elevation = 20.dp
+                    )
+                    .padding(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(if (wideLayout) 220.dp else 128.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.74f),
+                                    AeroFoam.copy(alpha = 0.62f)
+                                )
+                            )
+                        )
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(com.aero.launcher.R.string.settings_title),
+                        style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SettingsNavItem(
+                        label = stringResource(com.aero.launcher.R.string.settings_personalization),
+                        selected = section == SettingsSection.Personalization
+                    ) { section = SettingsSection.Personalization }
+                    SettingsNavItem(
+                        label = stringResource(com.aero.launcher.R.string.settings_system),
+                        selected = section == SettingsSection.System
+                    ) { section = SettingsSection.System }
+                    SettingsNavItem(
+                        label = stringResource(com.aero.launcher.R.string.settings_language),
+                        selected = section == SettingsSection.Language
+                    ) { section = SettingsSection.Language }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = 18.dp, top = 4.dp, end = 8.dp, bottom = 8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = when (section) {
+                                SettingsSection.Personalization ->
+                                    stringResource(com.aero.launcher.R.string.settings_personalization)
+                                SettingsSection.System ->
+                                    stringResource(com.aero.launcher.R.string.settings_system)
+                                SettingsSection.Language ->
+                                    stringResource(com.aero.launcher.R.string.settings_language)
+                            },
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+                        )
+                        Text(
+                            text = "×",
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onDismiss)
+                                .semantics {
+                                    contentDescription = context.getString(
+                                        com.aero.launcher.R.string.close_settings
+                                    )
+                                    role = Role.Button
+                                },
+                            style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
+
+                    when (section) {
+                        SettingsSection.Personalization -> {
+                            Text(
+                                text = stringResource(com.aero.launcher.R.string.settings_look),
+                                style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .toggleable(
+                                        value = motionEnabled,
+                                        role = Role.Switch,
+                                        onValueChange = onMotionChanged
+                                    )
+                                    .background(Color.White.copy(alpha = 0.62f))
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        com.aero.launcher.R.string.settings_motion
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyLarge.copy(color = AeroDeep)
+                                )
+                                Text(
+                                    text = if (motionEnabled) "●" else "○",
+                                    style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+                                )
+                            }
+                        }
+
+                        SettingsSection.System -> {
+                            Text(
+                                text = stringResource(
+                                    com.aero.launcher.R.string.settings_system_description
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.copy(color = AeroDeep)
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SystemPanelButton(
+                                    stringResource(com.aero.launcher.R.string.internet),
+                                    onClick = { onOpenSystemPanel(true) }
+                                )
+                                SystemPanelButton(
+                                    stringResource(com.aero.launcher.R.string.display),
+                                    onClick = { onOpenSystemPanel(false) }
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            SystemPanelButton(
+                                stringResource(com.aero.launcher.R.string.open_system_settings),
+                                onClick = onOpenSystemSettings
+                            )
+                        }
+
+                        SettingsSection.Language -> {
+                            Text(
+                                text = stringResource(
+                                    com.aero.launcher.R.string.settings_language_description
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.copy(color = AeroDeep)
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            SettingsLanguageOption(
+                                label = stringResource(
+                                    com.aero.launcher.R.string.language_system
+                                ),
+                                selected = languageTag.isBlank()
+                            ) { AeroLocaleManager.setLanguage(context, "") }
+                            SettingsLanguageOption(
+                                label = stringResource(
+                                    com.aero.launcher.R.string.language_english
+                                ),
+                                selected = languageTag.startsWith("en", ignoreCase = true)
+                            ) { AeroLocaleManager.setLanguage(context, "en") }
+                            SettingsLanguageOption(
+                                label = stringResource(
+                                    com.aero.launcher.R.string.language_spanish
+                                ),
+                                selected = languageTag.startsWith("es", ignoreCase = true)
+                            ) { AeroLocaleManager.setLanguage(context, "es") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .background(
+                if (selected) AeroSky.copy(alpha = 0.22f) else Color.Transparent
+            )
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        style = MaterialTheme.typography.labelSmall.copy(color = AeroDeep)
+    )
+}
+
+@Composable
+private fun SettingsLanguageOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .background(
+                if (selected) AeroSky.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.58f)
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge.copy(color = AeroDeep)
+        )
+        if (selected) {
+            Text("✓", style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep))
+        }
+    }
+}
+
+@Composable
+private fun QuickSettingsPanel(
+    onDismiss: () -> Unit,
+    onInternet: () -> Unit,
+    onDisplay: () -> Unit,
+    onSettings: () -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.16f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .fillMaxWidth(if (maxWidth < 480.dp) 0.94f else 0.52f)
+                .widthIn(max = 420.dp)
+                .glassPanel(
+                    shape = RoundedCornerShape(28.dp),
+                    alpha = 0.90f,
+                    elevation = 18.dp
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(com.aero.launcher.R.string.quick_settings),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+                )
+                TaskbarToolButton(
+                    label = stringResource(com.aero.launcher.R.string.close_settings),
+                    glyph = "×",
+                    onClick = onDismiss
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SystemPanelButton(
+                    stringResource(com.aero.launcher.R.string.internet),
+                    onClick = onInternet
+                )
+                SystemPanelButton(
+                    stringResource(com.aero.launcher.R.string.display),
+                    onClick = onDisplay
+                )
+            }
+            SystemPanelButton(
+                stringResource(com.aero.launcher.R.string.settings),
+                onClick = onSettings
+            )
+            Text(
+                text = stringResource(com.aero.launcher.R.string.quick_settings_note),
+                style = MaterialTheme.typography.labelSmall.copy(color = AeroDeep)
+            )
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.aero.launcher
 
 import android.content.Intent
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,6 +19,10 @@ class MainActivity : ComponentActivity() {
 
     private var homeSignal by mutableIntStateOf(0)
     private var backgroundActive by mutableStateOf(true)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.aero.launcher.AeroLocaleManager.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
