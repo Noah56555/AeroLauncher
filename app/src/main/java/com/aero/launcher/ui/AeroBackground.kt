@@ -53,7 +53,10 @@ fun AeroBackground(
     isActive: Boolean = true
 ) {
     val time by produceState(initialValue = 0f, key1 = isActive) {
-        if (!isActive) return@produceState
+        if (!isActive) {
+            value = 0f
+            return@produceState
+        }
         var startFrame = 0L
         while (true) {
             withFrameNanos { frame ->

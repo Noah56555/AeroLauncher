@@ -105,10 +105,13 @@ fun BubbleIcon(
         try {
             value = withContext(Dispatchers.IO) { AppRepository.loadIcon(context, app) }
         } catch (error: ActivityNotFoundException) {
+            value = null
             currentOnIconError()
         } catch (error: SecurityException) {
+            value = null
             currentOnIconError()
         } catch (error: IOException) {
+            value = null
             currentOnIconError()
         }
     }
