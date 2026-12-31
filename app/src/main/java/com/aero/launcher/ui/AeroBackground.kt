@@ -218,6 +218,7 @@ fun AeroBackground(
             }
         }
         }
+    }
     ) {}
 }
 

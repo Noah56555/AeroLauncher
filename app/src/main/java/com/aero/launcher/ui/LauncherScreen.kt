@@ -188,6 +188,7 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heightPx = constraints.maxHeight.toFloat()
+        val wideLayout = maxWidth >= 600.dp
 
         AeroBackground(
             blurRadius = { controller.progress.coerceIn(0f, 1f) * 18f },
@@ -253,7 +254,7 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
                 ) { page ->
                     val pageApps = homeApps.drop(page * 12).take(12)
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(if (maxWidth >= 600.dp) 6 else 4),
+                        columns = GridCells.Fixed(if (wideLayout) 6 else 4),
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = false,
                         verticalArrangement = Arrangement.spacedBy(16.dp),

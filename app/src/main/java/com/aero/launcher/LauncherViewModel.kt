@@ -252,5 +252,5 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         getApplication<Application>().getString(resourceId)
 
     private fun packageRevisionKey(packageName: String, user: UserHandle): String =
-        "${user.identifier}:$packageName"
+        "${user.hashCode()}:$packageName"
 }

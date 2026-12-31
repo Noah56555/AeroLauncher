@@ -31,7 +31,7 @@ data class AppInfo(
     val activityName: String,
     val user: UserHandle
 ) {
-    val key: String get() = "$packageName/$activityName@${user.identifier}"
+    val key: String get() = "$packageName/$activityName@${user.hashCode()}"
     val componentName: ComponentName get() = ComponentName(packageName, activityName)
 }
 
