@@ -19,9 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -101,17 +101,18 @@ fun BubbleIcon(
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val currentOnIconError by rememberUpdatedState(onIconError)
     val rimRotation = remember(app.packageName) { app.packageName.hashCode().mod(360).toFloat() }
-    val appIcon by produceState<ImageBitmap?>(initialValue = null, app.key) {
+    var appIcon by remember(app.key) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(app.key) {
         try {
-            value = withContext(Dispatchers.IO) { AppRepository.loadIcon(context, app) }
+            appIcon = withContext(Dispatchers.IO) { AppRepository.loadIcon(context, app) }
         } catch (error: ActivityNotFoundException) {
-            value = null
+            appIcon = null
             currentOnIconError()
         } catch (error: SecurityException) {
-            value = null
+            appIcon = null
             currentOnIconError()
         } catch (error: IOException) {
-            value = null
+            appIcon = null
             currentOnIconError()
         }
     }
