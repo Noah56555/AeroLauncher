@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import com.aero.launcher.AppSearch
 import com.aero.launcher.AeroLocaleManager
 import com.aero.launcher.LauncherViewModel
+import com.aero.launcher.files.FileExplorerViewModel
+import com.aero.launcher.files.FileExplorerWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -154,7 +156,9 @@ private class DrawerController(private val scope: CoroutineScope) {
 fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
     val context = LocalContext.current
     val viewModel: LauncherViewModel = viewModel()
+    val fileExplorerViewModel: FileExplorerViewModel = viewModel()
     val state by viewModel.state.collectAsState()
+    val fileExplorerState by fileExplorerViewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
     val controller = remember { DrawerController(scope) }
 
@@ -162,6 +166,7 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
     var showAllApps by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showQuickPanel by remember { mutableStateOf(false) }
+    var showFileExplorer by remember { mutableStateOf(false) }
 
     LaunchedEffect(homeSignal) {
         if (homeSignal > 0) controller.close()
@@ -183,8 +188,15 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
     }
 
     val drawerVisible by remember { derivedStateOf { controller.progress > 0.002f } }
-    BackHandler(enabled = showSettings || showQuickPanel || drawerVisible || appQuery.isNotEmpty()) {
+    BackHandler(
+        enabled = showFileExplorer || showSettings || showQuickPanel || drawerVisible || appQuery.isNotEmpty()
+    ) {
         when {
+            showFileExplorer -> {
+                if (fileExplorerState.breadcrumbs.size <= 1 || !fileExplorerViewModel.navigateUp()) {
+                    showFileExplorer = false
+                }
+            }
             showSettings -> showSettings = false
             showQuickPanel -> showQuickPanel = false
             appQuery.isNotEmpty() -> appQuery = ""
@@ -204,7 +216,12 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
 
         AeroBackground(
             blurRadius = { controller.progress.coerceIn(0f, 1f) * 18f },
-            isActive = backgroundActive && state.backgroundAnimationEnabled && !drawerVisible
+            isActive = backgroundActive &&
+                state.backgroundAnimationEnabled &&
+                !drawerVisible &&
+                !showQuickPanel &&
+                !showSettings &&
+                !showFileExplorer
         )
 
         val homeDragState = rememberDraggableState { delta -> controller.dragBy(-delta / heightPx) }
@@ -331,6 +348,11 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
             ) {
                 StartMenuButton(onClick = { controller.open() })
                 if (wideLayout) {
+                    TaskbarToolButton(
+                        label = stringResource(com.aero.launcher.R.string.file_explorer_title),
+                        glyph = "▤",
+                        onClick = { showFileExplorer = true }
+                    )
                     TaskbarToolButton(
                         label = stringResource(com.aero.launcher.R.string.search_apps),
                         glyph = "⌕",
@@ -602,6 +624,12 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
                             showSettings = true
                         }
                     }
+                    SystemPanelButton(
+                        stringResource(com.aero.launcher.R.string.file_explorer_title)
+                    ) {
+                        controller.close()
+                        showFileExplorer = true
+                    }
 
                 }
                 }
@@ -617,7 +645,18 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
                 onOpenSystemPanel = { internet ->
                     openSystemPanel(context, viewModel, internet)
                 },
-                onOpenSystemSettings = { openSystemSettings(context, viewModel) }
+                onOpenSystemSettings = { openSystemSettings(context, viewModel) },
+                onOpenFileExplorer = {
+                    showSettings = false
+                    showFileExplorer = true
+                }
+            )
+        }
+
+        if (showFileExplorer) {
+            FileExplorerWindow(
+                viewModel = fileExplorerViewModel,
+                onDismiss = { showFileExplorer = false }
             )
         }
     }
@@ -841,7 +880,8 @@ private fun SettingsWindow(
     onMotionChanged: (Boolean) -> Unit,
     onLayoutModeChanged: (com.aero.launcher.LauncherLayoutMode) -> Unit,
     onOpenSystemPanel: (Boolean) -> Unit,
-    onOpenSystemSettings: () -> Unit
+    onOpenSystemSettings: () -> Unit,
+    onOpenFileExplorer: () -> Unit
 ) {
     val context = LocalContext.current
     var section by remember { mutableStateOf(SettingsSection.Personalization) }
@@ -1002,6 +1042,11 @@ private fun SettingsWindow(
                             SystemPanelButton(
                                 stringResource(com.aero.launcher.R.string.open_system_settings),
                                 onClick = onOpenSystemSettings
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            SystemPanelButton(
+                                stringResource(com.aero.launcher.R.string.file_explorer_title),
+                                onClick = onOpenFileExplorer
                             )
                             Spacer(Modifier.height(18.dp))
                             Text(
