@@ -21,6 +21,10 @@
     <string name="language_english">English</string>
     <string name="language_spanish">Español</string>
     <string name="settings_system_description">Launcher behavior and available system controls.</string>
+    <string name="settings_layout_mode">Layout mode</string>
+    <string name="layout_auto">Adapt to screen</string>
+    <string name="layout_mobile">Mobile</string>
+    <string name="layout_desktop">Desktop</string>
     <string name="close_settings">Close settings</string>
     <string name="open_system_settings">Open device settings</string>
     <string name="quick_settings">Quick settings</string>

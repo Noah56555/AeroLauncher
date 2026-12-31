@@ -21,6 +21,10 @@
     <string name="language_english">English</string>
     <string name="language_spanish">Español</string>
     <string name="settings_system_description">Comportamiento del launcher y controles del sistema disponibles.</string>
+    <string name="settings_layout_mode">Modo de diseño</string>
+    <string name="layout_auto">Adaptar a pantalla</string>
+    <string name="layout_mobile">Móvil</string>
+    <string name="layout_desktop">Escritorio</string>
     <string name="close_settings">Cerrar configuración</string>
     <string name="open_system_settings">Abrir ajustes del dispositivo</string>
     <string name="quick_settings">Ajustes rápidos</string>

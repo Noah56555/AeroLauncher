@@ -31,6 +31,7 @@ data class LauncherUiState(
     val apps: List<AppInfo> = emptyList(),
     val pinnedKeys: List<String> = emptyList(),
     val backgroundAnimationEnabled: Boolean = true,
+    val layoutMode: LauncherLayoutMode = LauncherLayoutMode.Auto,
     val isLoading: Boolean = true,
     val errorMessage: String? = null
 )
@@ -41,7 +42,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val preferences = LauncherPreferences(application)
     private val persistMutex = Mutex()
     private val mutableState = MutableStateFlow(
-        LauncherUiState(backgroundAnimationEnabled = preferences.backgroundAnimationEnabled)
+        LauncherUiState(
+            backgroundAnimationEnabled = preferences.backgroundAnimationEnabled,
+            layoutMode = preferences.layoutMode
+        )
     )
     val state: StateFlow<LauncherUiState> = mutableState.asStateFlow()
     private var reloadJob: Job? = null
@@ -165,6 +169,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setBackgroundAnimationEnabled(enabled: Boolean) {
         preferences.backgroundAnimationEnabled = enabled
         mutableState.update { it.copy(backgroundAnimationEnabled = enabled) }
+    }
+
+    fun setLayoutMode(mode: LauncherLayoutMode) {
+        preferences.layoutMode = mode
+        mutableState.update { it.copy(layoutMode = mode) }
     }
 
     fun launch(app: AppInfo) {

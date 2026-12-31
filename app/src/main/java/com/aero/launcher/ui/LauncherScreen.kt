@@ -196,7 +196,11 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heightPx = constraints.maxHeight.toFloat()
-        val wideLayout = maxWidth >= 600.dp
+        val wideLayout = when (state.layoutMode) {
+            com.aero.launcher.LauncherLayoutMode.Auto -> maxWidth >= 600.dp
+            com.aero.launcher.LauncherLayoutMode.Mobile -> false
+            com.aero.launcher.LauncherLayoutMode.Desktop -> true
+        }
 
         AeroBackground(
             blurRadius = { controller.progress.coerceIn(0f, 1f) * 18f },
@@ -607,7 +611,9 @@ fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
             SettingsWindow(
                 onDismiss = { showSettings = false },
                 motionEnabled = state.backgroundAnimationEnabled,
+                layoutMode = state.layoutMode,
                 onMotionChanged = viewModel::setBackgroundAnimationEnabled,
+                onLayoutModeChanged = viewModel::setLayoutMode,
                 onOpenSystemPanel = { internet ->
                     openSystemPanel(context, viewModel, internet)
                 },
@@ -831,7 +837,9 @@ private enum class SettingsSection {
 private fun SettingsWindow(
     onDismiss: () -> Unit,
     motionEnabled: Boolean,
+    layoutMode: com.aero.launcher.LauncherLayoutMode,
     onMotionChanged: (Boolean) -> Unit,
+    onLayoutModeChanged: (com.aero.launcher.LauncherLayoutMode) -> Unit,
     onOpenSystemPanel: (Boolean) -> Unit,
     onOpenSystemSettings: () -> Unit
 ) {
@@ -995,6 +1003,31 @@ private fun SettingsWindow(
                                 stringResource(com.aero.launcher.R.string.open_system_settings),
                                 onClick = onOpenSystemSettings
                             )
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                text = stringResource(
+                                    com.aero.launcher.R.string.settings_layout_mode
+                                ),
+                                style = MaterialTheme.typography.titleMedium.copy(color = AeroDeep)
+                            )
+                            SettingsChoiceOption(
+                                label = stringResource(com.aero.launcher.R.string.layout_auto),
+                                selected = layoutMode == com.aero.launcher.LauncherLayoutMode.Auto
+                            ) {
+                                onLayoutModeChanged(com.aero.launcher.LauncherLayoutMode.Auto)
+                            }
+                            SettingsChoiceOption(
+                                label = stringResource(com.aero.launcher.R.string.layout_mobile),
+                                selected = layoutMode == com.aero.launcher.LauncherLayoutMode.Mobile
+                            ) {
+                                onLayoutModeChanged(com.aero.launcher.LauncherLayoutMode.Mobile)
+                            }
+                            SettingsChoiceOption(
+                                label = stringResource(com.aero.launcher.R.string.layout_desktop),
+                                selected = layoutMode == com.aero.launcher.LauncherLayoutMode.Desktop
+                            ) {
+                                onLayoutModeChanged(com.aero.launcher.LauncherLayoutMode.Desktop)
+                            }
                         }
 
                         SettingsSection.Language -> {
@@ -1005,19 +1038,19 @@ private fun SettingsWindow(
                                 style = MaterialTheme.typography.bodyMedium.copy(color = AeroDeep)
                             )
                             Spacer(Modifier.height(18.dp))
-                            SettingsLanguageOption(
+                            SettingsChoiceOption(
                                 label = stringResource(
                                     com.aero.launcher.R.string.language_system
                                 ),
                                 selected = languageTag.isBlank()
                             ) { AeroLocaleManager.setLanguage(context, "") }
-                            SettingsLanguageOption(
+                            SettingsChoiceOption(
                                 label = stringResource(
                                     com.aero.launcher.R.string.language_english
                                 ),
                                 selected = languageTag.startsWith("en", ignoreCase = true)
                             ) { AeroLocaleManager.setLanguage(context, "en") }
-                            SettingsLanguageOption(
+                            SettingsChoiceOption(
                                 label = stringResource(
                                     com.aero.launcher.R.string.language_spanish
                                 ),
@@ -1048,7 +1081,7 @@ private fun SettingsNavItem(label: String, selected: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun SettingsLanguageOption(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SettingsChoiceOption(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
