@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.aero.launcher.ui.AeroTheme
 import com.aero.launcher.ui.LauncherScreen
@@ -16,6 +17,7 @@ import com.aero.launcher.ui.LauncherScreen
 class MainActivity : ComponentActivity() {
 
     private var homeSignal by mutableIntStateOf(0)
+    private var backgroundActive by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,9 +27,22 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             AeroTheme {
-                LauncherScreen(homeSignal = homeSignal)
+                LauncherScreen(
+                    homeSignal = homeSignal,
+                    backgroundActive = backgroundActive
+                )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        backgroundActive = true
+    }
+
+    override fun onStop() {
+        backgroundActive = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

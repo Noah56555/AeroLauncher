@@ -1,15 +1,15 @@
 package com.aero.launcher.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.content.ActivityNotFoundException
+import android.os.Build
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -39,17 +41,20 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,6 +67,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -69,17 +75,20 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.aero.launcher.AppInfo
-import com.aero.launcher.AppRepository
+import com.aero.launcher.AppSearch
+import com.aero.launcher.LauncherViewModel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.LocalDateTime
 import java.time.Year
 import java.time.format.DateTimeFormatter
@@ -90,6 +99,7 @@ import java.util.Locale
 private class DrawerController(private val scope: CoroutineScope) {
     var progress by mutableFloatStateOf(0f)
         private set
+    private var motionEnabled = true
     private var job: Job? = null
 
     val animating: Boolean get() = job?.isActive == true
@@ -108,16 +118,30 @@ private class DrawerController(private val scope: CoroutineScope) {
 
     fun close() = animateTo(0f, 0f)
 
+    fun setMotionEnabled(enabled: Boolean) {
+        if (motionEnabled == enabled) return
+        motionEnabled = enabled
+        if (!enabled && animating) {
+            val target = if (progress >= 0.5f) 1f else 0f
+            job?.cancel()
+            progress = target
+        }
+    }
+
     private fun animateTo(target: Float, velocity: Float) {
         job?.cancel()
+        if (!motionEnabled) {
+            progress = target
+            return
+        }
         job = scope.launch {
             animate(
                 initialValue = progress,
                 targetValue = target,
                 initialVelocity = velocity,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
+                    dampingRatio = AeroTheme.motion.drawerDampingRatio,
+                    stiffness = AeroTheme.motion.drawerStiffness
                 )
             ) { value, _ -> progress = value }
         }
@@ -125,58 +149,39 @@ private class DrawerController(private val scope: CoroutineScope) {
 }
 
 @Composable
-fun LauncherScreen(homeSignal: Int = 0) {
+fun LauncherScreen(homeSignal: Int = 0, backgroundActive: Boolean = true) {
     val context = LocalContext.current
+    val viewModel: LauncherViewModel = viewModel()
+    val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
     val controller = remember { DrawerController(scope) }
 
-    var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-    var dockPackages by remember { mutableStateOf<List<String>>(emptyList()) }
-    var reloadTick by remember { mutableIntStateOf(0) }
-
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, i: Intent?) {
-                reloadTick++
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addAction(Intent.ACTION_PACKAGE_REPLACED)
-            addDataScheme("package")
-        }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver) }
-    }
-
-    LaunchedEffect(reloadTick) {
-        val loaded = withContext(Dispatchers.Default) {
-            AppRepository.loadApps(context) to AppRepository.dockPackages(context)
-        }
-        apps = loaded.first
-        dockPackages = loaded.second
-    }
+    var appQuery by remember { mutableStateOf("") }
+    var showAllApps by remember { mutableStateOf(false) }
 
     LaunchedEffect(homeSignal) {
         if (homeSignal > 0) controller.close()
     }
-
-    val dockApps = remember(apps, dockPackages) {
-        val preferred = dockPackages
-            .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
-            .take(4)
-        if (preferred.size >= 4) preferred
-        else preferred + apps.filter { a -> preferred.none { it.key == a.key } }.take(4 - preferred.size)
+    LaunchedEffect(state.backgroundAnimationEnabled) {
+        controller.setMotionEnabled(state.backgroundAnimationEnabled)
     }
-    val homeApps = remember(apps, dockApps) {
-        apps.filter { a -> dockApps.none { it.key == a.key } }.take(12)
+
+    val pinnedApps = remember(state.apps, state.pinnedKeys) {
+        state.pinnedKeys.mapNotNull { key -> state.apps.firstOrNull { it.key == key } }
+    }
+    val dockApps = pinnedApps.take(4)
+    val homeApps = pinnedApps.drop(4)
+    val homePageCount = maxOf(1, (homeApps.size + 11) / 12)
+    val homePagerState = rememberPagerState(pageCount = { homePageCount })
+    val drawerApps = remember(state.apps, pinnedApps, appQuery, showAllApps) {
+        val source = if (appQuery.isBlank() && !showAllApps) pinnedApps else state.apps
+        AppSearch.filter(appQuery, source)
     }
 
     val drawerVisible by remember { derivedStateOf { controller.progress > 0.002f } }
-    BackHandler(enabled = true) {
-        if (drawerVisible) controller.close()
+    BackHandler(enabled = drawerVisible || appQuery.isNotEmpty()) {
+        if (appQuery.isNotEmpty()) appQuery = ""
+        else controller.close()
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -185,7 +190,8 @@ fun LauncherScreen(homeSignal: Int = 0) {
         val heightPx = constraints.maxHeight.toFloat()
 
         AeroBackground(
-            blurRadius = { controller.progress.coerceIn(0f, 1f) * 18f }
+            blurRadius = { controller.progress.coerceIn(0f, 1f) * 18f },
+            isActive = backgroundActive && state.backgroundAnimationEnabled && !drawerVisible
         )
 
         val homeDragState = rememberDraggableState { delta -> controller.dragBy(-delta / heightPx) }
@@ -207,23 +213,79 @@ fun LauncherScreen(homeSignal: Int = 0) {
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            ClockCard(Modifier.fillMaxWidth())
+            ClockCard(
+                modifier = Modifier.fillMaxWidth(),
+                motionEnabled = state.backgroundAnimationEnabled
+            )
+            state.errorMessage?.let { message ->
+                Text(
+                    text = message,
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(color = Color.White)
+                )
+            }
             Spacer(Modifier.height(20.dp))
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                userScrollEnabled = false,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                items(homeApps, key = { it.key }) { app ->
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        BubbleIcon(app = app, onClick = { AppRepository.launch(context, app) })
+            if (homeApps.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (state.isLoading) com.aero.launcher.R.string.loading_apps
+                            else com.aero.launcher.R.string.no_pinned_apps
+                        ),
+                        modifier = Modifier
+                            .glassPanel(RoundedCornerShape(18.dp), alpha = 0.72f, elevation = 0.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyLarge.copy(color = Color(0xFF002433))
+                    )
+                }
+            } else {
+                HorizontalPager(
+                    state = homePagerState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) { page ->
+                    val pageApps = homeApps.drop(page * 12).take(12)
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (maxWidth >= 600.dp) 6 else 4),
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = false,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        items(pageApps, key = { it.key }) { app ->
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                BubbleIcon(
+                                    app = app,
+                                    onClick = { viewModel.launch(app) },
+                                    onLongClick = { viewModel.setPinned(app, false) },
+                                    motionEnabled = state.backgroundAnimationEnabled,
+                                    onIconError = viewModel::reportIconError
+                                )
+                            }
+                        }
                     }
                 }
+            }
+            if (homePageCount > 1) {
+                Text(
+                    text = stringResource(
+                        com.aero.launcher.R.string.page_indicator,
+                        homePagerState.currentPage + 1,
+                        homePageCount
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .glassPanel(RoundedCornerShape(16.dp), alpha = 0.72f, elevation = 0.dp)
+                        .padding(top = 4.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF002433))
+                )
             }
 
             Box(
@@ -245,17 +307,23 @@ fun LauncherScreen(homeSignal: Int = 0) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassPanel(RoundedCornerShape(32.dp), alpha = 0.26f)
+                    .glassPanel(
+                        RoundedCornerShape(AeroTheme.shapes.taskbar),
+                        alpha = AeroTheme.materials.liquidGlassAlpha
+                    )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                StartMenuButton(onClick = { controller.open() })
                 dockApps.forEach { app ->
                     BubbleIcon(
                         app = app,
-                        size = 60.dp,
+                        size = 48.dp,
                         showLabel = false,
-                        onClick = { AppRepository.launch(context, app) }
+                        onClick = { viewModel.launch(app) },
+                        motionEnabled = state.backgroundAnimationEnabled,
+                        onIconError = viewModel::reportIconError
                     )
                 }
             }
@@ -310,8 +378,11 @@ fun LauncherScreen(homeSignal: Int = 0) {
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                     .glassPanel(
-                        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-                        alpha = 0.30f,
+                        shape = RoundedCornerShape(
+                            topStart = AeroTheme.shapes.startMenu,
+                            topEnd = AeroTheme.shapes.startMenu
+                        ),
+                        alpha = AeroTheme.materials.acrylicAlpha,
                         elevation = 0.dp
                     )
                     .nestedScroll(connection)
@@ -321,11 +392,16 @@ fun LauncherScreen(homeSignal: Int = 0) {
                         onDragStopped = { velocity -> controller.settle(-velocity / heightPx) }
                     )
             ) {
-                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(horizontal = 20.dp)
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 14.dp, bottom = 8.dp),
+                            .padding(top = 14.dp, bottom = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -336,33 +412,128 @@ fun LauncherScreen(homeSignal: Int = 0) {
                                 .background(Color.White.copy(alpha = 0.7f))
                         )
                     }
-                    Text(
-                        text = "Apps",
-                        modifier = Modifier.padding(horizontal = 28.dp),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = Color.White,
-                            shadow = Shadow(AeroDeep.copy(alpha = 0.5f), Offset(0f, 2f), 6f)
-                        )
+                    Row(
+                        modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     )
+                    {
+                        Text(
+                                text = stringResource(com.aero.launcher.R.string.start),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = Color(0xFF002433),
+                                    shadow = Shadow(AeroDeep.copy(alpha = 0.5f), Offset(0f, 2f), 6f)
+                                )
+                        )
+                        Text(
+                                text = stringResource(
+                                    com.aero.launcher.R.string.app_count,
+                                    state.apps.size
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = Color(0xFF002433).copy(alpha = 0.78f)
+                                )
+                        )
+                    }
+                    AppSearchField(
+                        query = appQuery,
+                        onQueryChange = { appQuery = it },
+                        modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                                text = when {
+                                    appQuery.isNotBlank() -> stringResource(
+                                        com.aero.launcher.R.string.results
+                                    )
+                                    showAllApps -> stringResource(com.aero.launcher.R.string.all_apps)
+                                    else -> stringResource(com.aero.launcher.R.string.pinned)
+                                },
+                                style = MaterialTheme.typography.titleMedium.copy(color = Color(0xFF002433))
+                        )
+                        Text(
+                                text = stringResource(
+                                    if (showAllApps) com.aero.launcher.R.string.pinned
+                                    else com.aero.launcher.R.string.all_apps
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        showAllApps = !showAllApps
+                                        appQuery = ""
+                                    }
+                                    .background(Color.White.copy(alpha = 0.18f))
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF002433))
+                        )
+                    }
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxSize(),
+                        columns = GridCells.Adaptive(minSize = 78.dp),
+                        modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
                             top = 16.dp,
-                            bottom = 24.dp + navBottom
+                                bottom = 12.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        items(apps, key = { it.key }) { app ->
+                        items(drawerApps, key = { it.key }) { app ->
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 BubbleIcon(app = app, onClick = {
-                                    AppRepository.launch(context, app)
+                                        viewModel.launch(app)
                                     controller.close()
-                                })
+                                    }, onLongClick = {
+                                        viewModel.setPinned(app, app.key !in state.pinnedKeys)
+                                    }, motionEnabled = state.backgroundAnimationEnabled,
+                                    onIconError = viewModel::reportIconError)
                             }
+                        }
+                    }
+                    if (drawerApps.isEmpty() && !state.isLoading) {
+                        Text(
+                            text = stringResource(com.aero.launcher.R.string.no_apps_found),
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge.copy(color = Color(0xFF002433))
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp + navBottom),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        SystemPanelButton(stringResource(com.aero.launcher.R.string.internet)) {
+                                openSystemPanel(context, viewModel, internet = true)
+                        }
+                        SystemPanelButton(stringResource(com.aero.launcher.R.string.display)) {
+                                openSystemPanel(context, viewModel, internet = false)
+                        }
+                        SystemPanelButton(
+                                stringResource(
+                                    if (state.backgroundAnimationEnabled) {
+                                        com.aero.launcher.R.string.motion_on
+                                    } else {
+                                        com.aero.launcher.R.string.motion_off
+                                    }
+                                ),
+                                checked = state.backgroundAnimationEnabled
+                        ) {
+                                viewModel.setBackgroundAnimationEnabled(!state.backgroundAnimationEnabled)
+                        }
+                        SystemPanelButton(stringResource(com.aero.launcher.R.string.settings)) {
+                                openSystemSettings(context, viewModel)
                         }
                     }
                 }
@@ -372,14 +543,173 @@ fun LauncherScreen(homeSignal: Int = 0) {
 }
 
 @Composable
-private fun ClockCard(modifier: Modifier = Modifier) {
+private fun StartMenuButton(onClick: () -> Unit) {
+    val label = stringResource(com.aero.launcher.R.string.open_start)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .background(Color.White.copy(alpha = 0.58f))
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                StartTile()
+                StartTile()
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                StartTile()
+                StartTile()
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartTile() {
+    Box(
+        Modifier
+            .size(8.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(Color(0xFF002433))
+    )
+}
+
+@Composable
+private fun AppSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .glassPanel(RoundedCornerShape(22.dp), alpha = 0.24f, elevation = 2.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "⌕",
+            style = MaterialTheme.typography.titleMedium.copy(color = Color(0xFF002433))
+        )
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color(0xFF002433)),
+            cursorBrush = SolidColor(Color(0xFF002433)),
+            decorationBox = { innerTextField ->
+                Box {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(com.aero.launcher.R.string.search_apps),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                color = Color(0xFF002433).copy(alpha = 0.72f)
+                            )
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        )
+        if (query.isNotEmpty()) {
+            val clearLabel = stringResource(com.aero.launcher.R.string.clear_search)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable { onQueryChange("") }
+                    .semantics {
+                        contentDescription = clearLabel
+                        role = Role.Button
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "×",
+                    style = MaterialTheme.typography.titleMedium.copy(color = Color(0xFF002433))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemPanelButton(label: String, checked: Boolean? = null, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .then(
+                if (checked == null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier.toggleable(
+                        value = checked,
+                        role = Role.Switch,
+                        onValueChange = { onClick() }
+                    )
+                }
+            )
+            .background(Color.White.copy(alpha = 0.72f))
+            .heightIn(min = 48.dp)
+            .semantics {
+                contentDescription = label
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF002433))
+        )
+    }
+}
+
+private fun openSystemPanel(
+    context: android.content.Context,
+    viewModel: LauncherViewModel,
+    internet: Boolean
+) {
+    val intent = if (internet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+    } else if (internet) {
+        Intent(Settings.ACTION_WIFI_SETTINGS)
+    } else {
+        Intent(Settings.ACTION_DISPLAY_SETTINGS)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (error: ActivityNotFoundException) {
+        viewModel.reportSystemActionError()
+    } catch (error: SecurityException) {
+        viewModel.reportSystemActionError()
+    }
+}
+
+private fun openSystemSettings(context: android.content.Context, viewModel: LauncherViewModel) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+    } catch (error: ActivityNotFoundException) {
+        viewModel.reportSystemActionError()
+    } catch (error: SecurityException) {
+        viewModel.reportSystemActionError()
+    }
+}
+
+@Composable
+private fun ClockCard(modifier: Modifier = Modifier, motionEnabled: Boolean = true) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
 
     val now by produceState(initialValue = LocalDateTime.now()) {
         while (true) {
             value = LocalDateTime.now()
-            delay(1000L - System.currentTimeMillis() % 1000L)
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
         }
     }
 
@@ -398,10 +728,14 @@ private fun ClockCard(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
-                )
+                animationSpec = if (motionEnabled) {
+                    spring(
+                        dampingRatio = AeroTheme.motion.drawerDampingRatio,
+                        stiffness = AeroTheme.motion.drawerStiffness
+                    )
+                } else {
+                    snap()
+                }
             )
             .glassPanel(RoundedCornerShape(32.dp), alpha = 0.24f)
             .clickable(
@@ -414,6 +748,7 @@ private fun ClockCard(modifier: Modifier = Modifier) {
             text = time,
             style = MaterialTheme.typography.displayLarge.copy(
                 brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFD6F4FF))),
+                fontFeatureSettings = "tnum",
                 shadow = Shadow(AeroDeep.copy(alpha = 0.40f), Offset(0f, 4f), 12f)
             )
         )
@@ -427,7 +762,7 @@ private fun ClockCard(modifier: Modifier = Modifier) {
         if (expanded) {
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "Week $week · Day $dayOfYear of $yearLength",
+                text = stringResource(com.aero.launcher.R.string.week, week, dayOfYear, yearLength),
                 style = MaterialTheme.typography.titleMedium.copy(
                     color = Color.White.copy(alpha = 0.88f)
                 )

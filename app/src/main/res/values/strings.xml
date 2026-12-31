@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Aero Launcher</string>
+    <string name="start">Start</string>
+    <string name="app_count">%1$d apps</string>
+    <string name="pinned">Pinned</string>
+    <string name="results">Results</string>
+    <string name="all_apps">All apps</string>
+    <string name="search_apps">Search apps</string>
+    <string name="open_start">Open Start menu</string>
+    <string name="clear_search">Clear search</string>
+    <string name="motion_on">Motion on</string>
+    <string name="motion_off">Motion off</string>
+    <string name="internet">Internet</string>
+    <string name="display">Display</string>
+    <string name="settings">Settings</string>
+    <string name="no_apps_found">No matching apps</string>
+    <string name="no_pinned_apps">No apps pinned. Open Start to add some.</string>
+    <string name="loading_apps">Loading apps…</string>
+    <string name="page_indicator">%1$d of %2$d</string>
+    <string name="week">Week %1$d · Day %2$d of %3$d</string>
+    <string name="error_package_query">Could not read installed apps.</string>
+    <string name="error_layout_save">Could not save the pinned layout.</string>
+    <string name="error_layout_load">Could not load the launcher layout.</string>
+    <string name="error_app_unavailable">This app is no longer available.</string>
+    <string name="error_app_denied">Android did not allow this app to open.</string>
+    <string name="error_icon">Could not load an app icon.</string>
+    <string name="error_system_panel">Android could not open that system panel.</string>
+    <string name="error_package_update">Could not refresh the app list.</string>
+</resources>

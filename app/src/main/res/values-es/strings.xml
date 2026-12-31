@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Aero Launcher</string>
+    <string name="start">Inicio</string>
+    <string name="app_count">%1$d aplicaciones</string>
+    <string name="pinned">Ancladas</string>
+    <string name="results">Resultados</string>
+    <string name="all_apps">Todas las apps</string>
+    <string name="search_apps">Buscar aplicaciones</string>
+    <string name="open_start">Abrir el menú Inicio</string>
+    <string name="clear_search">Borrar búsqueda</string>
+    <string name="motion_on">Animación sí</string>
+    <string name="motion_off">Animación no</string>
+    <string name="internet">Internet</string>
+    <string name="display">Pantalla</string>
+    <string name="settings">Ajustes</string>
+    <string name="no_apps_found">No hay aplicaciones coincidentes</string>
+    <string name="no_pinned_apps">No hay apps ancladas. Abre Inicio para añadir alguna.</string>
+    <string name="loading_apps">Cargando aplicaciones…</string>
+    <string name="page_indicator">%1$d de %2$d</string>
+    <string name="week">Semana %1$d · Día %2$d de %3$d</string>
+    <string name="error_package_query">No se pudieron consultar las aplicaciones instaladas.</string>
+    <string name="error_layout_save">No se pudo guardar la disposición de apps ancladas.</string>
+    <string name="error_layout_load">No se pudo cargar la disposición del launcher.</string>
+    <string name="error_app_unavailable">Esta aplicación ya no está disponible.</string>
+    <string name="error_app_denied">Android no permitió abrir esta aplicación.</string>
+    <string name="error_icon">No se pudo cargar un icono de aplicación.</string>
+    <string name="error_system_panel">Android no pudo abrir ese panel del sistema.</string>
+    <string name="error_package_update">No se pudo actualizar la lista de aplicaciones.</string>
+</resources>

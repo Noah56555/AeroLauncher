@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Verify Android builds
 
 on:
   push:
@@ -31,12 +31,14 @@ jobs:
           fi
           chmod +x gradlew
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Lint, test and build APKs
+        run: ./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease --stacktrace
 
-      - name: Upload APK
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: aero-launcher-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

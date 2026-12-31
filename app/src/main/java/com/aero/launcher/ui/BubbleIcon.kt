@@ -1,9 +1,12 @@
 package com.aero.launcher.ui
 
+import android.content.ActivityNotFoundException
+import java.io.IOException
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -28,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -35,6 +40,11 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,11 +52,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.aero.launcher.AppInfo
+import com.aero.launcher.AppRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private val BubbleSpring: SpringSpec<Float> = spring(
-    dampingRatio = Spring.DampingRatioMediumBouncy,
-    stiffness = Spring.StiffnessLow
+    dampingRatio = AeroTheme.motion.drawerDampingRatio,
+    stiffness = AeroTheme.motion.drawerStiffness
 )
 
 private val RimColors = listOf(
@@ -64,28 +77,60 @@ fun BubbleIcon(
     modifier: Modifier = Modifier,
     size: Dp = 64.dp,
     showLabel: Boolean = true,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    motionEnabled: Boolean = true,
+    onIconError: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var pressed by remember { mutableStateOf(false) }
-    val squishX by animateFloatAsState(if (pressed) 1.10f else 1f, BubbleSpring, label = "bubbleSquishX")
-    val squishY by animateFloatAsState(if (pressed) 0.82f else 1f, BubbleSpring, label = "bubbleSquishY")
+    val animationSpec = if (motionEnabled) BubbleSpring else snap()
+    val squishX by animateFloatAsState(
+        if (pressed) 1.10f else 1f,
+        animationSpec,
+        label = "bubbleSquishX"
+    )
+    val squishY by animateFloatAsState(
+        if (pressed) 0.82f else 1f,
+        animationSpec,
+        label = "bubbleSquishY"
+    )
     val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
+    val currentOnIconError by rememberUpdatedState(onIconError)
     val rimRotation = remember(app.packageName) { app.packageName.hashCode().mod(360).toFloat() }
+    val appIcon by produceState<ImageBitmap?>(initialValue = null, app.key) {
+        try {
+            value = withContext(Dispatchers.IO) { AppRepository.loadIcon(context, app) }
+        } catch (error: ActivityNotFoundException) {
+            currentOnIconError()
+        } catch (error: SecurityException) {
+            currentOnIconError()
+        } catch (error: IOException) {
+            currentOnIconError()
+        }
+    }
 
     Column(
-        modifier = modifier.pointerInput(app.key) {
-            detectTapGestures(
-                onPress = {
-                    pressed = true
-                    try {
-                        tryAwaitRelease()
-                    } finally {
-                        pressed = false
-                    }
-                },
-                onTap = { currentOnClick() }
-            )
-        },
+        modifier = modifier
+            .semantics {
+                contentDescription = app.label
+                role = Role.Button
+            }
+            .pointerInput(app.key) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pressed = false
+                        }
+                    },
+                    onTap = { currentOnClick() },
+                    onLongPress = { currentOnLongClick?.invoke() }
+                )
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -112,17 +157,29 @@ fun BubbleIcon(
                 )
 
                 val iconSize = (r * 2f * 0.62f).roundToInt()
-                val iconOffset = IntOffset(
-                    (c.x - iconSize / 2f).roundToInt(),
-                    (c.y - iconSize / 2f).roundToInt()
-                )
-                val clip = Path().apply { addOval(Rect(center = c, radius = iconSize / 2f)) }
-                clipPath(clip) {
-                    drawImage(
-                        image = app.icon,
-                        dstOffset = iconOffset,
-                        dstSize = IntSize(iconSize, iconSize),
-                        filterQuality = FilterQuality.High
+                if (appIcon != null) {
+                    val iconOffset = IntOffset(
+                        (c.x - iconSize / 2f).roundToInt(),
+                        (c.y - iconSize / 2f).roundToInt()
+                    )
+                    val clip = Path().apply { addOval(Rect(center = c, radius = iconSize / 2f)) }
+                    clipPath(clip) {
+                        drawImage(
+                            image = appIcon!!,
+                            dstOffset = iconOffset,
+                            dstSize = IntSize(iconSize, iconSize),
+                            filterQuality = FilterQuality.High
+                        )
+                    }
+                } else {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color.White.copy(alpha = 0.65f), AeroSky.copy(alpha = 0.3f)),
+                            center = Offset(c.x - r * 0.2f, c.y - r * 0.3f),
+                            radius = r
+                        ),
+                        radius = r * 0.36f,
+                        center = c
                     )
                 }
 
@@ -231,12 +288,15 @@ fun BubbleIcon(
         if (showLabel) {
             Text(
                 text = app.label,
-                modifier = Modifier.width(size + 14.dp),
+                modifier = Modifier
+                    .width(size + 14.dp)
+                    .glassPanel(RoundedCornerShape(10.dp), alpha = 0.72f, elevation = 0.dp)
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = Color.White,
+                    color = Color(0xFF003B52),
                     textAlign = TextAlign.Center,
                     shadow = Shadow(
-                        color = AeroDeep.copy(alpha = 0.6f),
+                        color = Color.White.copy(alpha = 0.28f),
                         offset = Offset(0f, 2f),
                         blurRadius = 6f
                     )

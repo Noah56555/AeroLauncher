@@ -24,55 +24,123 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val AeroSky = Color(0xFF00A8E8)
-val AeroAqua = Color(0xFF70E000)
-val AeroDeep = Color(0xFF005F99)
-val AeroFoam = Color(0xFFE8FBFF)
-
-private val AeroColors = lightColorScheme(
-    primary = AeroSky,
-    onPrimary = Color.White,
-    secondary = AeroAqua,
-    onSecondary = Color(0xFF0B3D00),
-    background = AeroSky,
-    onBackground = Color.White,
-    surface = AeroFoam,
-    onSurface = AeroDeep
+data class AeroColorTokens(
+    val sky: Color,
+    val deep: Color,
+    val grass: Color,
+    val turquoise: Color,
+    val foam: Color,
+    val night: Color
 )
 
-private val AeroTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
-        fontSize = 64.sp,
-        letterSpacing = (-1).sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-        letterSpacing = 0.2.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        letterSpacing = 0.2.sp
-    )
+data class AeroShapeTokens(
+    val control: Dp,
+    val window: Dp,
+    val panel: Dp,
+    val startMenu: Dp,
+    val taskbar: Dp
 )
 
-@Composable
-fun AeroTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = AeroColors,
-        typography = AeroTypography,
-        content = content
+data class AeroMotionTokens(
+    val fastMillis: Int,
+    val standardMillis: Int,
+    val slowMillis: Int,
+    val drawerDampingRatio: Float,
+    val drawerStiffness: Float
+)
+
+data class AeroMaterialTokens(
+    val micaAlpha: Float,
+    val acrylicAlpha: Float,
+    val liquidGlassAlpha: Float,
+    val gelHighlightAlpha: Float
+)
+
+object AeroTheme {
+    val colors = AeroColorTokens(
+        sky = Color(0xFF00A8E8),
+        deep = Color(0xFF005F99),
+        grass = Color(0xFF70E000),
+        turquoise = Color(0xFF3FD7C4),
+        foam = Color(0xFFE8FBFF),
+        night = Color(0xFF06283D)
     )
+
+    val shapes = AeroShapeTokens(
+        control = 6.dp,
+        window = 10.dp,
+        panel = 24.dp,
+        startMenu = 28.dp,
+        taskbar = 32.dp
+    )
+
+    val motion = AeroMotionTokens(
+        fastMillis = 150,
+        standardMillis = 250,
+        slowMillis = 350,
+        drawerDampingRatio = 0.72f,
+        drawerStiffness = 180f
+    )
+
+    val materials = AeroMaterialTokens(
+        micaAlpha = 0.88f,
+        acrylicAlpha = 0.36f,
+        liquidGlassAlpha = 0.24f,
+        gelHighlightAlpha = 0.3f
+    )
+
+    private val colorScheme = lightColorScheme(
+        primary = colors.sky,
+        onPrimary = Color.White,
+        secondary = colors.grass,
+        onSecondary = Color(0xFF0B3D00),
+        tertiary = colors.turquoise,
+        background = colors.sky,
+        onBackground = Color.White,
+        surface = colors.foam,
+        onSurface = colors.deep
+    )
+
+    private val typography = Typography(
+        displayLarge = TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Light,
+            fontSize = 64.sp,
+            letterSpacing = (-1).sp,
+            fontFeatureSettings = "tnum"
+        ),
+        titleMedium = TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            letterSpacing = 0.2.sp
+        ),
+        labelSmall = TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+            fontSize = 11.sp,
+            letterSpacing = 0.2.sp
+        )
+    )
+
+    @Composable
+    operator fun invoke(content: @Composable () -> Unit) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content
+        )
+    }
 }
 
+val AeroSky: Color get() = AeroTheme.colors.sky
+val AeroAqua: Color get() = AeroTheme.colors.grass
+val AeroDeep: Color get() = AeroTheme.colors.deep
+val AeroFoam: Color get() = AeroTheme.colors.foam
+
 fun Modifier.glassPanel(
-    shape: Shape = RoundedCornerShape(28.dp),
-    alpha: Float = 0.22f,
+    shape: Shape = RoundedCornerShape(AeroTheme.shapes.panel),
+    alpha: Float = AeroTheme.materials.liquidGlassAlpha,
     elevation: Dp = 8.dp
 ): Modifier = this
     .shadow(
