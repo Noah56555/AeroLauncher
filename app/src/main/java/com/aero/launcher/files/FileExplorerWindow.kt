@@ -87,10 +87,12 @@ fun FileExplorerWindow(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val desktop = maxWidth >= 600.dp
-        val initialWidth = if (desktop) minOf(maxWidth * 0.88f, 980.dp) else maxWidth
-        val initialHeight = if (desktop) minOf(maxHeight * 0.84f, 760.dp) else maxHeight
-        var windowSize by remember(maxWidth, maxHeight, desktop) {
+        val availableWidth = maxWidth
+        val availableHeight = maxHeight
+        val desktop = availableWidth >= 600.dp
+        val initialWidth = if (desktop) minOf(availableWidth * 0.88f, 980.dp) else availableWidth
+        val initialHeight = if (desktop) minOf(availableHeight * 0.84f, 760.dp) else availableHeight
+        var windowSize by remember(availableWidth, availableHeight, desktop) {
             mutableStateOf(DpSize(initialWidth, initialHeight))
         }
         var windowOffset by remember { mutableStateOf(IntOffset.Zero) }
@@ -134,10 +136,14 @@ fun FileExplorerWindow(
                             detectDragGestures { change, drag ->
                                 change.consume()
                                 val horizontalLimit = with(density) {
-                                    ((maxWidth - windowSize.width) / 2).coerceAtLeast(0.dp).roundToPx()
+                                    ((availableWidth - windowSize.width) / 2)
+                                        .coerceAtLeast(0.dp)
+                                        .roundToPx()
                                 }
                                 val verticalLimit = with(density) {
-                                    ((maxHeight - windowSize.height) / 2).coerceAtLeast(0.dp).roundToPx()
+                                    ((availableHeight - windowSize.height) / 2)
+                                        .coerceAtLeast(0.dp)
+                                        .roundToPx()
                                 }
                                 windowOffset = IntOffset(
                                     (windowOffset.x + drag.x.roundToInt()).coerceIn(
@@ -343,12 +349,12 @@ fun FileExplorerWindow(
                                 val deltaHeight = with(density) { drag.y.toDp() }
                                 windowSize = DpSize(
                                     (windowSize.width + deltaWidth).coerceIn(
-                                        minOf(420.dp, maxWidth),
-                                        maxWidth
+                                        minOf(420.dp, availableWidth),
+                                        availableWidth
                                     ),
                                     (windowSize.height + deltaHeight).coerceIn(
-                                        minOf(360.dp, maxHeight),
-                                        maxHeight
+                                        minOf(360.dp, availableHeight),
+                                        availableHeight
                                     )
                                 )
                             }
