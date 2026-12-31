@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -52,16 +54,17 @@ fun AeroBackground(
     blurRadius: () -> Float = { 0f },
     isActive: Boolean = true
 ) {
-    val time by produceState(initialValue = 0f, key1 = isActive) {
+    var time by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isActive) {
         if (!isActive) {
-            value = 0f
-            return@produceState
+            time = 0f
+            return@LaunchedEffect
         }
         var startFrame = 0L
         while (true) {
             withFrameNanos { frame ->
                 if (startFrame == 0L) startFrame = frame
-                value = ((frame - startFrame) % 60_000_000_000L) / 60_000_000_000f
+                time = ((frame - startFrame) % 60_000_000_000L) / 60_000_000_000f
             }
         }
     }
